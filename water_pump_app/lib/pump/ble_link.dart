@@ -7,6 +7,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import 'models.dart';
 import 'enrollment.dart';
+import 'home_wifi.dart';
 import 'ios_hotspot.dart';
 import 'pump_link.dart';
 
@@ -122,7 +123,7 @@ Future<PumpLink?> discoverPump(
 bool staleBluetoothPairing(Object error) =>
     error.toString().toLowerCase().contains('removed pairing information');
 
-class BlePumpLink implements PumpLink, WifiKeySource {
+class BlePumpLink implements PumpLink, WifiKeySource, WifiSetupLink {
   BlePumpLink({
     required this.address,
     required this.write,
@@ -130,6 +131,8 @@ class BlePumpLink implements PumpLink, WifiKeySource {
     required this.disconnect,
     this.pairingPoll = const Duration(milliseconds: 350),
     this.pairingTimeout = const Duration(seconds: 45),
+    this.scanPoll = const Duration(milliseconds: 300),
+    this.scanTimeout = const Duration(seconds: 12),
   });
 
   @override
@@ -145,6 +148,11 @@ class BlePumpLink implements PumpLink, WifiKeySource {
   /// How long an unregistered phone keeps trying, across several pairing
   /// cycles, before it asks the person to move closer.
   final Duration pairingTimeout;
+
+  /// How often the controller is asked whether its look around for Wi-Fi
+  /// networks is done, and how long that may take.
+  final Duration scanPoll;
+  final Duration scanTimeout;
   @override
   Future<String> readWifiKey() async => (await _request(8))['wifi'] as String;
 
@@ -301,6 +309,16 @@ class BlePumpLink implements PumpLink, WifiKeySource {
     int c = 0,
     List<int> proof = const [],
   ]) {
+    final fields = ByteData(12)
+      ..setUint32(0, a, Endian.little)
+      ..setUint32(4, b, Endian.little)
+      ..setUint32(8, c, Endian.little);
+    return _send(op, [...fields.buffer.asUint8List(), ...proof]);
+  }
+
+  /// Sends request [op] with [payload] after its number and tag, and waits
+  /// for the answer that carries the same tag.
+  Future<Map<String, dynamic>> _send(int op, List<int> payload) {
     final previous = _tail;
     final done = Completer<void>();
     _tail = done.future;
@@ -311,12 +329,10 @@ class BlePumpLink implements PumpLink, WifiKeySource {
             throw TimeoutException('BLE queue');
           }
           final tag = _tag = (_tag + 1) & 0xffffffff;
-          final packet = ByteData(17 + proof.length)..setUint8(0, op);
-          final fields = [tag, a, b, c];
-          for (var i = 0; i < 4; i++) {
-            packet.setUint32(1 + i * 4, fields[i], Endian.little);
-          }
-          packet.buffer.asUint8List().setAll(17, proof);
+          final packet = ByteData(5 + payload.length)
+            ..setUint8(0, op)
+            ..setUint32(1, tag, Endian.little);
+          packet.buffer.asUint8List().setAll(5, payload);
           await write(packet.buffer.asUint8List())
               .timeout(_timeout - clock.elapsed);
           while (!_closed && clock.elapsed < _timeout) {
@@ -404,6 +420,45 @@ class BlePumpLink implements PumpLink, WifiKeySource {
     final reply = await _request(9, 0, 0, 0, proof.bytes);
     if (reply['ok'] != true) throw const PumpRefused('locked');
   }
+
+  @override
+  Future<PumpWifi> wifi() async => PumpWifi.fromJson(await _request(10));
+
+  @override
+  Future<List<WifiNetwork>> networks() async {
+    await _request(11);
+    final found = <WifiNetwork>[];
+    final clock = Stopwatch()..start();
+    while (true) {
+      final page = await _request(12, found.length);
+      if (page['busy'] == true) {
+        if (clock.elapsed > scanTimeout) throw TimeoutException('Wi-Fi scan');
+        await Future<void>.delayed(scanPoll);
+        continue;
+      }
+      final entries = page['aps'];
+      final total = page['n'];
+      if (entries is! List || entries.length > 4 || total is! int) {
+        throw const FormatException('BLE network list');
+      }
+      found.addAll(entries.map(WifiNetwork.fromDevice));
+      if (entries.isEmpty || found.length >= total) return found;
+    }
+  }
+
+  @override
+  Future<PumpWifi> joinWifi(List<int> ssid, String password) async {
+    final key = utf8.encode(password);
+    if (ssid.isEmpty || ssid.length > 32 || key.length > 64) {
+      throw const PumpRefused('refused');
+    }
+    return PumpWifi.fromJson(
+      await _send(13, [ssid.length, ...ssid, key.length, ...key]),
+    );
+  }
+
+  @override
+  Future<PumpWifi> forgetWifi() async => PumpWifi.fromJson(await _request(14));
 
   @override
   void close() {

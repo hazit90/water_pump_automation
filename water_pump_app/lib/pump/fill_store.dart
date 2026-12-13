@@ -20,6 +20,7 @@ class FillStore {
   static const _pumpKey = 'pump_id';
   static const _nameKey = 'pump_name';
   static const _watchedKey = 'watched_fill';
+  static const _wifiAskedKey = 'wifi_asked';
   static const _maxSessions = 500;
 
   /// The choices offered for the safety limit.
@@ -40,6 +41,7 @@ class FillStore {
   String? _pumpId;
   String? _pumpName;
   String? _watchedFill;
+  String? _wifiAsked;
   Duration _safetyLimit = defaultSafetyLimit;
 
   /// Opens the store. Never fails: saved data that cannot be read is left
@@ -86,6 +88,10 @@ class FillStore {
 
   /// The address the pump last answered at.
   String? get lastAddress => _lastAddress;
+
+  /// The pump whose owner has already been asked whether it should join the
+  /// home Wi-Fi. The question is put once per pump, not every launch.
+  String? get wifiAsked => _wifiAsked;
 
   /// The longest the user lets a fill run before the pump stops itself.
   Duration get safetyLimit => _safetyLimit;
@@ -139,6 +145,11 @@ class FillStore {
     return _save(_addressKey, address);
   }
 
+  Future<void> setWifiAsked(String? pumpId) {
+    _wifiAsked = pumpId;
+    return _save(_wifiAskedKey, pumpId);
+  }
+
   Future<void> setSafetyLimit(Duration limit) {
     _safetyLimit = limit;
     return _save(_limitKey, limit.inSeconds);
@@ -149,6 +160,7 @@ class FillStore {
     _pumpId = _read<String>(_pumpKey);
     _pumpName = _read<String>(_nameKey);
     _watchedFill = _read<String>(_watchedKey);
+    _wifiAsked = _read<String>(_wifiAskedKey);
     // Only a limit the app offers is taken back, so that what the screen
     // says is always what the pump will be asked for.
     final seconds = _read<int>(_limitKey);

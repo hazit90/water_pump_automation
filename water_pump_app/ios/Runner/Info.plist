@@ -9,6 +9,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Water Pump uses this only to see which Wi-Fi network this iPhone is on, so your pump can join the same one.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Water Pump uses Bluetooth to control your nearby pump even when the router is off.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

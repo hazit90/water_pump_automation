@@ -5,11 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pump/fill_store.dart';
+import '../pump/home_wifi.dart';
 import '../pump/models.dart';
 import '../pump/ios_hotspot.dart';
 import '../pump/pump_controller.dart';
 import 'format.dart';
 import 'tank_dial.dart';
+import 'wifi_setup.dart';
 
 const _stopRed = Color(0xFFFF453A);
 
@@ -35,9 +37,18 @@ const _maxHistoryRows = 4;
 
 /// The whole app: one screen that shows the pump and one button to work it.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.controller, this.clock});
+  const HomeScreen({
+    super.key,
+    required this.controller,
+    this.clock,
+    this.wifiName = currentWifiName,
+  });
 
   final PumpController controller;
+
+  /// Says which Wi-Fi network this device is on, for offering the pump the
+  /// same one.
+  final WifiNameLookup wifiName;
 
   /// The current time, for "Today" and "Yesterday" in the history.
   final DateTime Function()? clock;
@@ -48,6 +59,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   Timer? _seconds;
+  Timer? _wifiOffer;
+  var _wifiOffering = false;
+  var _wifiOpen = false;
 
   PumpController get _pump => widget.controller;
 
@@ -65,15 +79,59 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _seconds?.cancel();
+    _wifiOffer?.cancel();
     _pump.removeListener(_refresh);
     _pump.finder.hotspot?.removeListener(_refresh);
     super.dispose();
   }
 
-  void _refresh() => setState(() {});
+  void _refresh() {
+    setState(() {});
+    _offerWifi();
+  }
+
+  /// Asks, once for a pump, whether it should join the home Wi-Fi.
+  ///
+  /// The question waits a moment after the pump is first seen ready, so that
+  /// it arrives after the screen has settled and not on top of the news that
+  /// the pump is connected. It also waits for the pump's list of networks,
+  /// which takes a few seconds to gather: asked for now, the list is there
+  /// when the sheet comes up, and nobody watches a spinner.
+  void _offerWifi() {
+    if (!_pump.wifiOffer || _wifiOpen || _wifiOffering) return;
+    _wifiOffering = true;
+    final networks = _pump.wifiNetworks().then<void>(
+      (_) {},
+      onError: (Object _) {}, // The sheet asks again, and says so if it fails.
+    );
+    _wifiOffer = Timer(const Duration(milliseconds: 900), () async {
+      await networks;
+      _wifiOffering = false;
+      // Not over a menu or a question that is already up.
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (_pump.wifiOffer) unawaited(_openWifi(offered: true));
+    });
+  }
+
+  Future<void> _openWifi({bool offered = false}) async {
+    if (_wifiOpen) return;
+    _wifiOpen = true;
+    try {
+      await showWifiSetup(
+        context,
+        _pump,
+        offered: offered,
+        lookup: widget.wifiName,
+      );
+    } finally {
+      _wifiOpen = false;
+    }
+  }
 
   Future<void> _menuAction(_MenuAction action) async {
     switch (action) {
+      case _MenuAction.wifi:
+        await _openWifi();
       case _MenuAction.disconnect:
         await _pump.disconnect();
       case _MenuAction.unpair:
@@ -690,7 +748,7 @@ class _Words {
   final bool offerConnect;
 }
 
-enum _MenuAction { disconnect, unpair }
+enum _MenuAction { wifi, disconnect, unpair }
 
 /// What the app may do to its relationship with the pump: leave it for now,
 /// or forget it altogether.
@@ -707,6 +765,25 @@ class _PumpMenu extends StatelessWidget {
       icon: const Icon(Icons.more_horiz),
       onSelected: onSelected,
       itemBuilder: (context) => [
+        // Only a controller that can join a home network has this.
+        if (pump.wifi case final wifi?)
+          PopupMenuItem(
+            value: _MenuAction.wifi,
+            enabled: pump.canSetUpWifi && !pump.forgetting,
+            child: Row(
+              children: [
+                const Icon(Icons.wifi, size: 20),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    wifi.configured ? 'Wi-Fi: ${wifi.name}' : 'Add to Wi-Fi…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
         PopupMenuItem(
           value: _MenuAction.disconnect,
           enabled: pump.connected && !pump.forgetting,
@@ -942,6 +1019,22 @@ class _Connection extends StatelessWidget {
           Flexible(
             child: Text(
               'Offline',
+              style: Theme.of(context).textTheme.labelLarge,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      );
+    }
+    if (pump.usingHomeWifi) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.wifi, size: 18),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'Wi-Fi',
               style: Theme.of(context).textTheme.labelLarge,
               overflow: TextOverflow.ellipsis,
             ),

@@ -1,5 +1,7 @@
 import Security
 import Cocoa
+import CoreLocation
+import CoreWLAN
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
@@ -19,8 +21,44 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     FlutterMethodChannel(name: "waterpump/enrollment", binaryMessenger: flutterViewController.engine.binaryMessenger).setMethodCallHandler(enrollmentRequest)
+    FlutterMethodChannel(name: "waterpump/wifi", binaryMessenger: flutterViewController.engine.binaryMessenger).setMethodCallHandler(WifiName.shared.handle)
 
     super.awakeFromNib()
+  }
+}
+
+/// Tells the app which Wi-Fi network this Mac is on, so the pump can be
+/// offered the same one. macOS only says so to an app that may use the
+/// location, so the first request brings up that question. Whatever the
+/// answer, the app gets a name or nil and carries on.
+private final class WifiName: NSObject, CLLocationManagerDelegate {
+  static let shared = WifiName()
+  private let manager = CLLocationManager()
+  private var waiting: [FlutterResult] = []
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "current" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    if manager.authorizationStatus == .notDetermined {
+      waiting.append(result)
+      manager.delegate = self
+      manager.requestWhenInUseAuthorization()
+    } else {
+      result(current())
+    }
+  }
+
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    guard manager.authorizationStatus != .notDetermined else { return }
+    let name = current()
+    waiting.forEach { $0(name) }
+    waiting.removeAll()
+  }
+
+  private func current() -> String? {
+    return CWWiFiClient.shared().interface()?.ssid()
   }
 }
 

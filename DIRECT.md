@@ -1,6 +1,6 @@
-# Water Pump 7
+# Water Pump 8
 
-Use one controller per pump. The iPhone and Mac use Bluetooth. The iPhone can also join the controller’s own Wi-Fi without a router. Leave the relay outputs unloaded for these tests.
+Use one controller per pump. The iPhone and Mac use Bluetooth. The iPhone can also join the controller’s own Wi-Fi without a router. A controller that has been added to the home Wi-Fi is also reached there, from anywhere that network reaches. Leave the relay outputs unloaded for these tests.
 
 ## First phone
 
@@ -8,6 +8,18 @@ Use one controller per pump. The iPhone and Mac use Bluetooth. The iPhone can al
 2. Open Water Pump with Bluetooth and Wi-Fi enabled. Select pump-s3 for the XIAO or pump-devkit for the DevKit if asked. Approve system permissions or Pair if prompted.
 3. Hold the phone beside the antenna. Wait for **Bluetooth · Wi-Fi ready**. No BOOT press, PIN, QR code or manual Wi-Fi setup is required. The app remembers one active controller.
 4. To test fallback while idle, disable Bluetooth in iPhone Settings, return to Water Pump and tap **Join** and **Allow** if prompted. Look for **Pump Wi-Fi**, **Ready** and the same history. Wireless debugging may disconnect. Turn Bluetooth back on afterwards. The app keeps a working connection until it drops.
+
+## Home Wi-Fi
+
+The first time a phone is connected to a controller that is on no network, the app asks once whether to add the pump to the home Wi-Fi. It waits until the controller has finished looking for networks, so the sheet comes up with the list in hand.
+
+- If the system says which network the phone or Mac is on, and the controller can hear that network, it is offered directly and only the password is typed. Apple's systems give an app the network name only with permission to use the location, so the first time they ask for that. Declining costs nothing: the app shows the list instead.
+- Otherwise the app lists the networks the controller can hear, strongest first, with **Other…** for one that hides its name. The controller's radio is 2.4 GHz only; a network it cannot hear is said so.
+- **Not Now** is taken for an answer. The app does not ask again for that pump; **Add to Wi-Fi…** in the menu at the top right is always there, and once a network is set up the same item shows it and lets it be changed or forgotten.
+
+The name and password go to the controller over the encrypted Bluetooth link, from a phone that has proved its key, and never over Wi-Fi. The controller tries the network once and keeps it only if it gets on: a mistyped password or a network out of reach leaves it with what it had, and the app says which of the two it was. Looking for networks and joining one are refused while the pump runs.
+
+Once the controller is on the home network the app looks for it there when Bluetooth is out of reach, at the address the controller reported and at `waterpump.local`, before it turns to the controller's own network. Requests over the home network are signed exactly like those over the controller's own network. When the last phone unpairs, the controller leaves the home network and forgets it.
 
 ## Adding another device
 
@@ -37,7 +49,7 @@ A phone can only remove its own key, and only by proving it holds that key. A ph
 
 The controller advertises Bluetooth at +9 dBm all the time, so a registered phone never has to wait for a pairing cycle. When an unregistered phone asks to enroll, the controller drops to −12 dBm for a two-second proximity check, then restores full power. It requires three signal samples at or above −60 dBm, spaced at least 200 ms apart. These are initial values for testing. Actual distance varies by antenna, orientation and surroundings. Signal strength cannot establish who is holding a phone. A nearby person could claim an unowned unit or race an authorized phone during enrollment.
 
-A new encrypted Bluetooth session must prove possession of an enrolled key before accessing status, history, controls or the Wi-Fi key. The phone stores a separate key per controller in Keychain. Pump/7 creates a new access point password independent of pump/5. The iPhone requests temporary association and signs each direct HTTP request with a fresh controller challenge. The Wi-Fi transport relies on the network for confidentiality. The old browser controls and home LAN API are disabled. Android enrollment and automatic joining are pending.
+A new encrypted Bluetooth session must prove possession of an enrolled key before accessing status, history, controls or the Wi-Fi key. The phone stores a separate key per controller in Keychain. Pump/7 creates a new access point password independent of pump/5. The iPhone requests temporary association and signs each direct HTTP request with a fresh controller challenge. The Wi-Fi transport relies on the network for confidentiality. On the home network the controller answers the same signed requests as on its own network, and nothing else: a request must reach the controller at its own address or as `waterpump.local`, carry the app's header and no browser origin, and be signed by a registered phone with a fresh challenge. Status and history are therefore readable only with a key, but they cross the home network unencrypted, and any device on that network can keep the controller's one-at-a-time challenge busy; Bluetooth is not affected by that. The old browser controls stay disabled. Android enrollment and automatic joining are pending, and so is reading the current network's name on Android.
 
 Priority, highest first: safety cutoff and relay control, Stop, registered-user reconnection, registered-user interaction, new-user enrollment, idle pairing cycle.
 
@@ -51,6 +63,8 @@ python3 tools/pairing.py --port /dev/cu.usbserial-0001
 ```
 
 The reply reports the cycle state, whether enrollment is open, and roughly how many seconds remain until the next window. While a serial monitor is open the controller also prints a `{"t":"ble",…}` line for each Bluetooth connection, pairing result, disconnection and access request, with the signal strength of each closeness sample and never a key.
+
+The USB console can do what the app's Wi-Fi sheet does: `wifi` reports where the controller stands with the home network, `wifi-scan` starts a look around and `wifi-list` prints what it heard, and `wifi-try <name as hex> <password as hex>` joins a network the way the app does, keeping it only if it works. The older `join` saves the network at once and keeps trying.
 
 Erasing a controller's stored settings also erases its Bluetooth pairings. Each iPhone or Mac that used it must then forget the pump in its Bluetooth settings before it can connect again; the app says so when it meets this. The USB console is trusted. Protect physical access. Keep the Mac test app closed during iPhone pairing. To test an additional device, use the following command from water_pump_app/.
 

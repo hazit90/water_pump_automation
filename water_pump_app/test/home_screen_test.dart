@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,35 +9,14 @@ import 'package:water_pump_app/pump/pump_finder.dart';
 import 'package:water_pump_app/ui/tank_dial.dart';
 
 import 'support/fake_pump.dart';
+import 'support/fonts.dart';
 
 const _defaultWindow = Size(400, 760);
 const _smallestWindow = Size(360, 640);
 
-/// The fonts Flutter ships for Material apps. The test font's glyphs are
-/// all squares, far wider than real letters, so with it every sentence
-/// wraps onto more lines than it does in the app. Roboto is about as wide
-/// as the system font the app uses on the Mac.
-final _fonts = Directory(
-  '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
-);
-final _haveFonts = File('${_fonts.path}/Roboto-Regular.ttf').existsSync();
-
-/// Stands Roboto in for the Mac's system font, which tests cannot load.
-Future<void> _loadFonts() async {
-  final loader = FontLoader('.AppleSystemUIFont');
-  for (final weight in const ['Light', 'Regular', 'Medium', 'Bold']) {
-    loader.addFont(
-      File('${_fonts.path}/Roboto-$weight.ttf')
-          .readAsBytes()
-          .then(ByteData.sublistView),
-    );
-  }
-  await loader.load();
-}
-
 void main() {
   setUpAll(() async {
-    if (_haveFonts) await _loadFonts();
+    if (haveFonts) await loadFonts();
   });
 
   late FakePump pump;
@@ -72,7 +48,7 @@ void main() {
     Size size = _defaultWindow,
     bool needsRealFonts = false,
   }) {
-    testWidgets(skip: needsRealFonts && !_haveFonts, description, (
+    testWidgets(skip: needsRealFonts && !haveFonts, description, (
       tester,
     ) async {
       tester.view.physicalSize = size;

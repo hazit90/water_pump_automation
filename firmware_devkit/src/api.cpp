@@ -7,6 +7,8 @@
 #include "parse.h"
 #include "pump.h"
 #include "report.h"
+#include "config.h"
+#include "wifi_link.h"
 
 namespace api {
 namespace {
@@ -39,9 +41,21 @@ bool numberArg(const char *name, uint32_t &out, bool *present = nullptr) {
   return !has || parseNumber(server.arg(name), out);
 }
 
+// Whether the request came from the app, at an address that is really this
+// board's: on its own network, or on the home network it has joined. The
+// name it was asked for must be the board's as well, so that a web page
+// cannot reach it under a made-up name. Being here grants nothing yet; every
+// request still has to be signed by a registered phone (see allowed()).
 bool local() {
-  return WiFi.softAPIP()!=IPAddress() && server.client().localIP()==WiFi.softAPIP() &&
-    server.hostHeader()==WiFi.softAPIP().toString() && server.header("X-Pump")=="direct";
+  if(server.header("X-Pump")!="direct") return false;
+  const IPAddress reached=server.client().localIP();
+  const String host=server.hostHeader();
+  if(WiFi.softAPIP()!=IPAddress() && reached==WiFi.softAPIP())
+    return host==WiFi.softAPIP().toString();
+  if(wifi_link::state()==wifi_link::State::Online && reached==WiFi.localIP())
+    return host==WiFi.localIP().toString() ||
+      host.equalsIgnoreCase(String(config::kHostname)+".local");
+  return false;
 }
 bool allowed(bool forget=false) {
   if(!local() || server.header("Origin").length()) return false;

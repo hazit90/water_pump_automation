@@ -57,7 +57,7 @@ void handle(String line) {
     Serial.println(report::hello());
   } else if (command == "scan") {
     wifi_link::printScan();
-  } else if (command == "join") {
+  } else if (command == "join" || command == "wifi-try") {
     const int split = rest.indexOf(' ');
     String ssid;
     String pass;
@@ -67,7 +67,21 @@ void handle(String line) {
       printError("bad join command");
       return;
     }
-    wifi_link::join(ssid, pass);
+    if (command == "join") {
+      wifi_link::join(ssid, pass);
+    } else {
+      // The way the app sets up Wi-Fi: kept only if it works.
+      wifi_link::tryJoin(ssid, pass);
+      Serial.println(wifi_link::setupJson());
+    }
+  } else if (command == "wifi") {
+    Serial.println(wifi_link::setupJson());
+  } else if (command == "wifi-scan") {
+    // Starts looking and answers at once; "wifi-list" has the result.
+    wifi_link::scanStart();
+    Serial.println(wifi_link::scanJson(0, 16));
+  } else if (command == "wifi-list") {
+    Serial.println(wifi_link::scanJson(0, 16));
   } else if (command == "forget") {
     wifi_link::forget();
     Serial.println(report::hello());

@@ -1,3 +1,4 @@
+import CoreLocation
 import Flutter
 import NetworkExtension
 import Security
@@ -18,6 +19,7 @@ import UIKit
       name: "waterpump/hotspot", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler(PumpHotspot.handle)
     FlutterMethodChannel(name: "waterpump/enrollment", binaryMessenger: engineBridge.applicationRegistrar.messenger()).setMethodCallHandler(enrollmentRequest)
+    FlutterMethodChannel(name: "waterpump/wifi", binaryMessenger: engineBridge.applicationRegistrar.messenger()).setMethodCallHandler(WifiName.shared.handle)
   }
 }
 
@@ -126,6 +128,42 @@ private enum PumpHotspot {
   }
 }
 
+/// Tells the app which Wi-Fi network this iPhone is on, so the pump can be
+/// offered the same one. iOS only says so to an app that may use the
+/// location, so the first request brings up that question. Whatever the
+/// answer, the app gets a name or nil and carries on.
+private final class WifiName: NSObject, CLLocationManagerDelegate {
+  static let shared = WifiName()
+  private let manager = CLLocationManager()
+  private var waiting: [FlutterResult] = []
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "current" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    if manager.authorizationStatus == .notDetermined {
+      waiting.append(result)
+      manager.delegate = self
+      manager.requestWhenInUseAuthorization()
+    } else {
+      current(result)
+    }
+  }
+
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    guard manager.authorizationStatus != .notDetermined else { return }
+    let pending = waiting
+    waiting.removeAll()
+    pending.forEach(current)
+  }
+
+  private func current(_ result: @escaping FlutterResult) {
+    NEHotspotNetwork.fetchCurrent { network in
+      DispatchQueue.main.async { result(network?.ssid) }
+    }
+  }
+}
 
 private func enrollmentRequest(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
   guard let args = call.arguments as? [String: String],

@@ -1,12 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'pump/home_wifi.dart';
 import 'pump/pump_controller.dart';
 import 'ui/home_screen.dart';
 
 class WaterPumpApp extends StatelessWidget {
-  const WaterPumpApp({super.key, required this.controller, this.clock});
+  const WaterPumpApp({
+    super.key,
+    required this.controller,
+    this.clock,
+    this.wifiName = currentWifiName,
+  });
 
   final PumpController controller;
+
+  /// Says which Wi-Fi network this device is on, if not the system (for
+  /// tests).
+  final WifiNameLookup wifiName;
 
   /// The current time, if not the system's (for tests).
   final DateTime Function()? clock;
@@ -18,7 +28,11 @@ class WaterPumpApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
-      home: HomeScreen(controller: controller, clock: clock),
+      home: HomeScreen(
+        controller: controller,
+        clock: clock,
+        wifiName: wifiName,
+      ),
     );
   }
 }
