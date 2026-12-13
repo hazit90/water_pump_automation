@@ -12,10 +12,20 @@ namespace wifi_link {
 namespace {
 
 const uint32_t kJoinTimeoutMs = 15000;
+const uint32_t kScanTimeoutMs = 10000;
+const uint8_t kNoAnswer = 255;
+const size_t kMaxHeard = 16;
 
 Preferences prefs;
+// The network the board belongs to, as kept in flash.
 String savedSsid;
 String savedPass;
+// The network being joined right now. The same as the saved one, except
+// while a new network is being tried out (see tryJoin).
+String targetSsid;
+String targetPass;
+bool trial = false;
+uint8_t trialFailure = 0;
 State current = State::Idle;
 uint32_t joinStartedMs = 0;
 
@@ -50,8 +60,8 @@ void startJoin() {
   evLostReason = 0;
   current = State::Joining;
   joinStartedMs = millis();
-  Serial.printf("{\"t\":\"link\",\"state\":\"joining\",\"ssid\":%s}\n", jsonQuote(savedSsid).c_str());
-  WiFi.begin(savedSsid.c_str(), savedPass.length() ? savedPass.c_str() : nullptr);
+  Serial.printf("{\"t\":\"link\",\"state\":\"joining\",\"ssid\":%s}\n", jsonQuote(targetSsid).c_str());
+  WiFi.begin(targetSsid.c_str(), targetPass.length() ? targetPass.c_str() : nullptr);
 }
 
 // While offline, report whether the network can even be heard from here.
@@ -59,7 +69,7 @@ void printHeard() {
   const int found = WiFi.scanNetworks(false, false, false, 120);
   int best = -1;
   for (int i = 0; i < found; i++) {
-    if (WiFi.SSID(i) == savedSsid && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
+    if (WiFi.SSID(i) == targetSsid && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
   }
   if (best >= 0) {
     Serial.printf("{\"t\":\"heard\",\"rssi\":%d,\"ch\":%d}\n", static_cast<int>(WiFi.RSSI(best)),
@@ -72,6 +82,14 @@ void printHeard() {
 
 void handleOnline() {
   current = State::Online;
+  if (trial) {
+    // The network that was being tried works, so it is the board's from now on.
+    trial = false;
+    savedSsid = targetSsid;
+    savedPass = targetPass;
+    prefs.putString("ssid", savedSsid);
+    prefs.putString("pass", savedPass);
+  }
   Serial.printf("{\"t\":\"link\",\"state\":\"online\",\"ip\":\"%s\",\"gw\":\"%s\",\"ch\":%d,"
                 "\"bssid\":\"%s\",\"rssi\":%d,\"join_ms\":%u}\n",
                 WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(),
@@ -83,6 +101,23 @@ uint32_t lostAt;
 void handleLost(uint8_t reason) {
   Serial.printf("{\"t\":\"link\",\"state\":\"offline\",\"reason\":%u}\n", reason);
   WiFi.disconnect();  // stop any attempt in flight so the scan can run
+  if (trial) {
+    // A network that was only being tried gets one attempt. Whoever asked
+    // for it is waiting for the answer and can ask again; the board goes
+    // back to the network it had, if it had one.
+    trial = false;
+    trialFailure = reason ? reason : kNoAnswer;
+    targetSsid = savedSsid;
+    targetPass = savedPass;
+    if (savedSsid.isEmpty()) {
+      current = State::Idle;
+      return;
+    }
+    current = State::Joining;
+    waiting = true;
+    lostAt = millis();
+    return;
+  }
   if (!link_test::active()) {
     current = State::Joining;
     waiting = true;
@@ -94,6 +129,55 @@ void handleLost(uint8_t reason) {
   startJoin();
 }
 
+// What the last scan heard: one entry per network name, strongest first.
+struct Heard {
+  char ssid[33];
+  int8_t rssi;
+  bool open;
+};
+Heard heard[kMaxHeard];
+size_t heardCount = 0;
+bool scanActive = false;
+bool joinAfterScan = false;
+uint32_t scanStartedMs = 0;
+
+void remember(const String &name, int8_t rssi, bool open) {
+  // A network with several access points is listed once, at its strongest.
+  for (size_t i = 0; i < heardCount; i++) {
+    if (name != heard[i].ssid) continue;
+    if (rssi <= heard[i].rssi) return;
+    for (size_t j = i; j + 1 < heardCount; j++) heard[j] = heard[j + 1];
+    heardCount--;
+    break;
+  }
+  size_t at = 0;
+  while (at < heardCount && heard[at].rssi >= rssi) at++;
+  if (at == kMaxHeard) return;
+  if (heardCount < kMaxHeard) heardCount++;
+  for (size_t j = heardCount - 1; j > at; j--) heard[j] = heard[j - 1];
+  memset(&heard[at], 0, sizeof(Heard));
+  memcpy(heard[at].ssid, name.c_str(), name.length());
+  heard[at].rssi = rssi;
+  heard[at].open = open;
+}
+
+void finishScan(int found) {
+  scanActive = false;
+  heardCount = 0;
+  for (int i = 0; i < found; i++) {
+    const String name = WiFi.SSID(i);
+    // A hidden network has no name to offer, and a name with a zero byte in
+    // it could not be handed back to the driver.
+    if (name.isEmpty() || name.length() > 32 || strlen(name.c_str()) != name.length()) continue;
+    remember(name, static_cast<int8_t>(WiFi.RSSI(i)), WiFi.encryptionType(i) == WIFI_AUTH_OPEN);
+  }
+  WiFi.scanDelete();
+  if (joinAfterScan) {
+    joinAfterScan = false;
+    startJoin();
+  }
+}
+
 }  // namespace
 
 void begin() {
@@ -102,6 +186,8 @@ void begin() {
     savedSsid = prefs.getString("ssid");
     savedPass = prefs.getString("pass");
   }
+  targetSsid = savedSsid;
+  targetPass = savedPass;
 
   WiFi.persistent(false);
   WiFi.onEvent(onWiFiEvent);
@@ -120,6 +206,13 @@ void begin() {
 }
 
 void poll() {
+  if (scanActive) {
+    // The radio is away listening on other channels. Joining waits its turn.
+    const int found = WiFi.scanComplete();
+    if (found == WIFI_SCAN_RUNNING && millis() - scanStartedMs < kScanTimeoutMs) return;
+    finishScan(found);
+    return;
+  }
   if (current == State::Idle) {
     evGotIp = false;
     evLost = false;
@@ -161,13 +254,27 @@ const char *stateName() {
   }
 }
 
-const String &ssid() { return savedSsid; }
+const String &ssid() { return targetSsid; }
 
 void join(const String &newSsid, const String &newPass) {
-  savedSsid = newSsid;
-  savedPass = newPass;
+  trial = false;
+  trialFailure = 0;
+  savedSsid = targetSsid = newSsid;
+  savedPass = targetPass = newPass;
   prefs.putString("ssid", savedSsid);
   prefs.putString("pass", savedPass);
+  joinAfterScan = false;
+  WiFi.disconnect();
+  delay(100);
+  startJoin();
+}
+
+void tryJoin(const String &newSsid, const String &newPass) {
+  trial = true;
+  trialFailure = 0;
+  targetSsid = newSsid;
+  targetPass = newPass;
+  joinAfterScan = false;
   WiFi.disconnect();
   delay(100);
   startJoin();
@@ -175,10 +282,56 @@ void join(const String &newSsid, const String &newPass) {
 
 void forget() {
   prefs.clear();
-  savedSsid = "";
-  savedPass = "";
+  trial = false;
+  trialFailure = 0;
+  joinAfterScan = false;
+  savedSsid = targetSsid = "";
+  savedPass = targetPass = "";
   WiFi.disconnect();
   current = State::Idle;
+}
+
+void scanStart() {
+  if (scanActive) return;
+  // The driver cannot scan while it is in the middle of joining. An attempt
+  // in flight is put aside and started again when the scan is done.
+  joinAfterScan = current == State::Joining && !waiting;
+  if (joinAfterScan) {
+    WiFi.disconnect();
+    delay(100);
+  }
+  WiFi.scanDelete();
+  heardCount = 0;
+  if (WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_FAILED) {
+    finishScan(0);
+    return;
+  }
+  scanActive = true;
+  scanStartedMs = millis();
+}
+
+bool scanning() { return scanActive; }
+
+String scanJson(size_t from, size_t count) {
+  if (scanActive) return "{\"busy\":true}";
+  String out = "{\"n\":" + String(heardCount) + ",\"aps\":[";
+  for (size_t i = from; i < heardCount && i - from < count; i++) {
+    if (i > from) out += ',';
+    out += "[\"" + hexOf(heard[i].ssid) + "\"," + String(heard[i].rssi) + "," +
+           (heard[i].open ? "1" : "0") + "]";
+  }
+  out += "]}";
+  return out;
+}
+
+String setupJson() {
+  String out = "{\"wifi\":\"";
+  out += stateName();
+  out += "\",\"ssid\":\"" + hexOf(targetSsid) + "\",\"ip\":";
+  out += current == State::Online ? "\"" + WiFi.localIP().toString() + "\"" : String("null");
+  out += ",\"rssi\":" + rssiJson();
+  out += ",\"fail\":" + String(trialFailure) + "}";
+  return out;
 }
 
 void printScan() {

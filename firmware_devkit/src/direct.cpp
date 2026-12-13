@@ -8,6 +8,7 @@
 #include "config.h"
 #include "pump.h"
 #include "report.h"
+#include "wifi_link.h"
 
 #include "enrollment.h"
 #include <esp_bt.h>
@@ -27,11 +28,15 @@ String name, boardId;
 bool apReady, bleReady, low;
 std::atomic<uint32_t> generation{1};
 std::atomic<int> active{-1};
+// Request 13 carries a home network for the controller to join: its name and
+// password, each as a length byte followed by that many bytes.
+constexpr uint8_t kJoinWifi = 13;
 struct Request {
   uint32_t connection, received, tag, a, b, c;
   uint8_t op, proof[32];
   uint16_t handle;
   uint8_t address[6];
+  char ssid[33], pass[65];
 };
 QueueHandle_t queue;
 
@@ -59,15 +64,29 @@ void printEvents() {
 void receive(BLECharacteristic &chr,const BLEConnInfo &peer) {
   size_t size=0;
   const auto *bytes=chr.getValue(&size);
-  if(!bytes || size<17 || size!=(bytes[0]==7 || bytes[0]==9 ? 49 : 17) || peer.getHandle()!=active.load()) return;
+  if(!bytes || size<8 || peer.getHandle()!=active.load()) return;
   Request r{};
+  if(bytes[0]==kJoinWifi) {
+    // A name of 1 to 32 bytes and a password of up to 64, neither with a
+    // zero byte in it, and nothing after them.
+    const size_t nameLen=bytes[5];
+    if(nameLen<1 || nameLen>32 || size<7+nameLen) return;
+    const size_t passLen=bytes[6+nameLen];
+    if(passLen>64 || size!=7+nameLen+passLen) return;
+    if(memchr(bytes+6,0,nameLen) || memchr(bytes+7+nameLen,0,passLen)) return;
+    memcpy(r.ssid,bytes+6,nameLen);
+    memcpy(r.pass,bytes+7+nameLen,passLen);
+  } else if(size!=(bytes[0]==7 || bytes[0]==9 ? 49 : 17)) return;
   r.connection=generation.load();
   r.received=millis();
   r.handle=peer.getHandle();
   peer.getAddress().toEspBdAddr(r.address);
   r.op=bytes[0];
-  memcpy(&r.tag,bytes+1,4); memcpy(&r.a,bytes+5,4); memcpy(&r.b,bytes+9,4); memcpy(&r.c,bytes+13,4);
-  if(size==49) memcpy(r.proof,bytes+17,32);
+  memcpy(&r.tag,bytes+1,4);
+  if(r.op!=kJoinWifi) {
+    memcpy(&r.a,bytes+5,4); memcpy(&r.b,bytes+9,4); memcpy(&r.c,bytes+13,4);
+    if(size==49) memcpy(r.proof,bytes+17,32);
+  }
   xQueueSend(queue,&r,0);
 }
 #ifndef CONFIG_BT_NIMBLE_ENABLED
@@ -96,6 +115,13 @@ void power(bool limited) {
 }
 void network() {
   if(ready && users.count && !apReady) apReady=WiFi.softAP(name.c_str(),users.password,1,false,3);
+}
+// A controller that no phone belongs to any more keeps nothing of theirs: its
+// own network closes, and it leaves their home network.
+void lastPhoneGone() {
+  WiFi.softAPdisconnect(true);
+  apReady=false;
+  wifi_link::forget();
 }
 SemaphoreHandle_t lock;
 String response;
@@ -230,7 +256,7 @@ String execute(const Request &r) {
     for(unsigned i=0;i<users.count;i++) {
       if(matches(users.keys[i],message,proof)) {
         const bool gone=enrollment::drop(i);
-        if(!users.count) { WiFi.softAPdisconnect(true); apReady=false; }
+        if(!users.count) lastPhoneGone();
         return gone ? "{\"ok\":true}" : "{\"error\":\"store\"}";
       }
     }
@@ -252,6 +278,24 @@ String execute(const Request &r) {
       if (r.a && pump::running() && pump::currentId() == r.a) pump::stop();
       break;
     case 3: return report::sessions(r.a, 4);
+    // Home Wi-Fi setup. Looking for networks and joining one keep the radio
+    // busy, so neither starts while the pump is running: Stop comes first.
+    case 10: return wifi_link::setupJson();
+    case 11:
+      if (pump::running()) return "{\"error\":\"busy\"}";
+      wifi_link::scanStart();
+      return "{\"busy\":true}";
+    case 12: return wifi_link::scanJson(r.a, 4);
+    case kJoinWifi: {
+      const size_t length = strlen(r.pass);
+      if (pump::running()) return "{\"error\":\"busy\"}";
+      if (length && length < 8) return "{\"error\":\"refused\"}";
+      wifi_link::tryJoin(r.ssid, r.pass);
+      return wifi_link::setupJson();
+    }
+    case 14:
+      wifi_link::forget();
+      return wifi_link::setupJson();
     default: return "{\"error\":\"unknown\"}";
   }
   return report::status();
@@ -314,8 +358,9 @@ void poll() {
   response=json; recipient=r.connection;
   xSemaphoreGive(lock);
 
-  // Status polls and history pages are routine; the rest goes on the trace.
-  if(r.op!=0 && r.op!=3 && Serial) {
+  // Status polls, history pages and the pages of a network list are routine;
+  // the rest goes on the trace. A Wi-Fi password is never part of a reply.
+  if(r.op!=0 && r.op!=3 && r.op!=10 && r.op!=12 && Serial) {
     String shown=body;
     if(r.op==5)
       shown=String("{\"open\":")+(open()?"true":"false")+",\"pairing\":\""+stateName()+
@@ -345,7 +390,7 @@ bool verify(const String &proof,const String &request) {
 bool forget(const String &proof,const String &request) {
   const int index=matched(proof,request);
   if(index<0 || !enrollment::drop(static_cast<unsigned>(index))) return false;
-  if(!users.count) { WiFi.softAPdisconnect(true); apReady=false; }
+  if(!users.count) lastPhoneGone();
   return true;
 }
 }

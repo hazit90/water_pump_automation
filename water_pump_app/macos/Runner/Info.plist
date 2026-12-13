@@ -26,6 +26,10 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Water Pump uses this only to see which Wi-Fi network this Mac is on, so your pump can join the same one.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Water Pump uses this only to see which Wi-Fi network this Mac is on, so your pump can join the same one.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Water Pump talks to your pump controller over your home Wi-Fi.</string>
 	<key>NSMainNibFile</key>

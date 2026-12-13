@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'enrollment.dart';
 import 'fill_stats.dart';
 import 'fill_store.dart';
+import 'home_wifi.dart';
 import 'models.dart';
 import 'pump_finder.dart';
 import 'pump_link.dart';
@@ -51,6 +52,8 @@ class PumpController extends ChangeNotifier {
     DateTime Function()? clock,
     this.settleAfterStart = const Duration(milliseconds: 600),
     this.settleAfterStop = const Duration(milliseconds: 2500),
+    this.wifiJoinPoll = const Duration(milliseconds: 600),
+    this.wifiJoinTimeout = const Duration(seconds: 25),
   }) : _clock = clock ?? DateTime.now;
 
   static const _pollInterval = Duration(seconds: 1);
@@ -63,6 +66,7 @@ class PumpController extends ChangeNotifier {
   static const _problemLifetime = Duration(seconds: 8);
   static const _userStopAnnounced = Duration(seconds: 60);
   static const _searchingLongAfter = Duration(seconds: 15);
+  static const _networksFreshFor = Duration(seconds: 30);
 
   static const _notReady = "The pump isn't ready yet. Try again in a moment.";
   static const _didNotStart = "The pump didn't start. Try again.";
@@ -81,6 +85,12 @@ class PumpController extends ChangeNotifier {
   /// The same after it is seen to stop. Longer than the pump's own minimum
   /// off time, so a start pressed afterwards is not turned down.
   final Duration settleAfterStop;
+
+  /// How often the controller is asked how joining a Wi-Fi network is
+  /// going, and how long to keep asking. The controller itself gives up on a
+  /// network after about fifteen seconds.
+  final Duration wifiJoinPoll;
+  final Duration wifiJoinTimeout;
   final DateTime Function() _clock;
 
   PumpLink? _link;
@@ -121,6 +131,16 @@ class PumpController extends ChangeNotifier {
   var _forgetting = false;
   var _watchGen = 0;
 
+  PumpWifi? _wifi;
+  // The link the Wi-Fi state was last asked over, so each new link asks once.
+  PumpLink? _wifiAsked;
+  var _wifiBusy = false;
+  // The latest look around for networks: the answer or the wait for it,
+  // when it was asked for, and over which link.
+  Future<List<WifiNetwork>>? _networks;
+  DateTime? _networksAt;
+  PumpLink? _networksLink;
+
   PumpPhase get phase => _phase;
 
   /// True while a fill is believed to be running but the pump has gone
@@ -143,6 +163,176 @@ class PumpController extends ChangeNotifier {
   Future<void> retryWifi() async {
     finder.hotspot?.retry();
     await pollOnce();
+  }
+
+  /// True while the pump is reached over the home network: neither over
+  /// Bluetooth nor on the pump's own network.
+  bool get usingHomeWifi {
+    final address = _link?.address;
+    return address != null &&
+        !usingBle &&
+        address != PumpFinder.directHost &&
+        finder.fixedAddress == null;
+  }
+
+  /// Where the pump controller stands with the home Wi-Fi, as it last said
+  /// over Bluetooth. Null until then, and for a controller too old to say.
+  PumpWifi? get wifi => _wifi;
+
+  /// Whether the home Wi-Fi can be set up right now. It takes the Bluetooth
+  /// link, and it waits for a fill to end: the controller's one radio is
+  /// kept free for Stop.
+  bool get canSetUpWifi =>
+      !_offline &&
+      _link is WifiSetupLink &&
+      _wifi != null &&
+      _phase == PumpPhase.ready;
+
+  /// Whether to ask, without being asked, if the pump should join the home
+  /// Wi-Fi. That is done once for a pump, the first time this phone is
+  /// connected to it while it has no network.
+  bool get wifiOffer =>
+      canSetUpWifi &&
+      !busy &&
+      !_wifiBusy &&
+      !_wifi!.configured &&
+      store.pumpId != null &&
+      store.wifiAsked != store.pumpId;
+
+  /// Remembers that the question in [wifiOffer] has been put, whatever the
+  /// answer was.
+  Future<void> wifiAnswered() async {
+    if (store.pumpId == null || store.wifiAsked == store.pumpId) return;
+    await store.setWifiAsked(store.pumpId);
+    _notify();
+  }
+
+  /// The networks the pump controller can hear, strongest first. Fails when
+  /// the controller cannot be asked.
+  ///
+  /// Looking takes the controller about five seconds, so an answer is kept
+  /// for a short while and handed out again: whoever asks ahead of time
+  /// spares the person the wait. With [fresh] the controller looks anew.
+  Future<List<WifiNetwork>> wifiNetworks({bool fresh = false}) {
+    final link = _link;
+    if (link is! WifiSetupLink) {
+      return Future.error(const PumpRefused('no bluetooth'));
+    }
+    final known = _networks;
+    final at = _networksAt;
+    if (!fresh &&
+        known != null &&
+        at != null &&
+        _networksLink == link &&
+        _clock().difference(at) < _networksFreshFor) {
+      return known;
+    }
+    final looking = (link as WifiSetupLink).networks();
+    _networks = looking;
+    _networksAt = _clock();
+    _networksLink = link;
+    // A look that failed is not an answer worth keeping.
+    looking.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (_networks == looking) _networks = null;
+      },
+    );
+    return looking;
+  }
+
+  /// Puts the pump controller on the network called [ssid] and waits to see
+  /// whether that worked. A network that does not work costs nothing: the
+  /// controller goes back to the one it had.
+  Future<WifiJoin> joinWifi(List<int> ssid, String password) async {
+    if (_wifiBusy) return WifiJoin.failed;
+    _wifiBusy = true;
+    finder.holdToBluetooth = true;
+    try {
+      var outcome = await _joinWifiOnce(ssid, password);
+      // A wrong password stays wrong. The rest can be a bad moment on the
+      // air, worth a second go before the person is bothered with it.
+      if (outcome == WifiJoin.failed || outcome == WifiJoin.notFound) {
+        outcome = await _joinWifiOnce(ssid, password);
+      }
+      if (outcome == WifiJoin.joined) await wifiAnswered();
+      return outcome;
+    } finally {
+      _wifiBusy = false;
+      finder.holdToBluetooth = false;
+    }
+  }
+
+  Future<WifiJoin> _joinWifiOnce(List<int> ssid, String password) async {
+    final link = _link;
+    if (link is! WifiSetupLink) return WifiJoin.lostContact;
+    try {
+      _takeWifi(await (link as WifiSetupLink).joinWifi(ssid, password));
+    } on PumpRefused {
+      return WifiJoin.failed;
+    } catch (_) {
+      return WifiJoin.lostContact;
+    }
+    final clock = Stopwatch()..start();
+    while (clock.elapsed < wifiJoinTimeout && !_disposed && !_offline) {
+      await Future<void>.delayed(wifiJoinPoll);
+      // Joining keeps the controller's radio busy, and the Bluetooth link
+      // can drop for a moment. Whichever link is up by now is asked.
+      final current = _link;
+      if (current is! WifiSetupLink) continue;
+      try {
+        final wifi = await (current as WifiSetupLink).wifi();
+        if (_link == current) _takeWifi(wifi);
+        if (wifi.failure != 0) return WifiJoin.from(wifi.failure);
+        if (wifi.online && listEquals(wifi.ssid, ssid)) return WifiJoin.joined;
+      } catch (_) {
+        // Asked again in a moment.
+      }
+    }
+    return WifiJoin.lostContact;
+  }
+
+  /// Takes the pump controller off the home network. False if it could not
+  /// be told.
+  Future<bool> forgetWifi() async {
+    final link = _link;
+    if (link is! WifiSetupLink) return false;
+    try {
+      _takeWifi(await (link as WifiSetupLink).forgetWifi());
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Asks a newly connected controller about its home network, once per
+  /// link. An older controller has no such request and is left alone.
+  Future<void> _learnWifi(PumpLink link) async {
+    if (link is! WifiSetupLink || _wifiAsked == link || _wifiBusy) return;
+    _wifiAsked = link;
+    try {
+      final wifi = await (link as WifiSetupLink).wifi();
+      if (!_disposed && _link == link) _takeWifi(wifi);
+    } on PumpRefused {
+      if (_link == link) _wifi = null;
+    } catch (_) {
+      // No answer this time; the next round asks again.
+      if (_wifiAsked == link) _wifiAsked = null;
+    }
+  }
+
+  void _takeWifi(PumpWifi wifi) {
+    _wifi = wifi;
+    // Where the pump is on the home network is where to look for it once
+    // Bluetooth is out of reach.
+    if (wifi.online) {
+      if (store.lastAddress != wifi.address) {
+        unawaited(store.setLastAddress(wifi.address));
+      }
+    } else if (!wifi.configured && store.lastAddress != null) {
+      unawaited(store.setLastAddress(null));
+    }
+    _notify();
   }
 
   /// True while a request is on its way to the pump, or a start is being
@@ -301,6 +491,9 @@ class PumpController extends ChangeNotifier {
       await store.setPumpId(null);
       await store.setWatchedFill(null);
       await store.setLastAddress(null);
+      await store.setWifiAsked(null);
+      _wifi = null;
+      _wifiAsked = null;
       _otherPump = null;
       _status = null;
       _statusAt = null;
@@ -412,6 +605,8 @@ class PumpController extends ChangeNotifier {
     _forgetStart();
     _setJustFinished(null);
     _lastSyncKey = null;
+    _wifi = null;
+    _wifiAsked = null;
     await store.setPumpId(id);
     await store.setWatchedFill(null);
     _notify();
@@ -477,6 +672,7 @@ class PumpController extends ChangeNotifier {
       // A start or stop sent meanwhile has fresher news than this answer.
       if (_disposed || _offline || commands != _commands) return;
       await _accept(status, asked: asked);
+      if (_link == link) unawaited(_learnWifi(link));
     } catch (_) {
       if (_disposed || _offline || commands != _commands) return;
       _stopWish?.failing = true;

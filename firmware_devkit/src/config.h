@@ -5,7 +5,7 @@
 
 namespace config {
 
-inline constexpr char kFirmware[] = "pump/7";
+inline constexpr char kFirmware[] = "pump/8";
 
 // What this controller is called: its Bluetooth name, and the name of its own
 // Wi-Fi network. Each board has its own, so two can be told apart in the app
