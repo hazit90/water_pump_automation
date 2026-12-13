@@ -64,4 +64,14 @@ Build the iPhone app with `flutter build ios --release` using a signing team wit
 
 Each controller's name is `kName` in its `src/config.h`: `pump-s3` for the XIAO and `pump-devkit` for the DevKit. It is the Bluetooth name and the name of the controller's own Wi-Fi network. The app remembers the name of the pump it belongs to, so after renaming a controller unpair the phone and pair it again.
 
-Open firmware/ or firmware_devkit/ directly in PlatformIO. The DevKit uses huge_app.csv to fit both radios on 4 MB flash, with a single application slot. Upload over USB. Bench-test with the motor isolated before commissioning. No phone or wireless link replaces a local means to stop the motor.
+Open firmware/ or firmware_devkit/ directly in PlatformIO. The `pump` environment uploads over USB. Bench-test with the motor isolated before commissioning. No phone or wireless link replaces a local means to stop the motor.
+
+### Updates over Wi-Fi
+
+Once a controller runs a build with Wi-Fi updates and is on the home network, `pio run -e ota -t upload` sends new builds to it over Wi-Fi. Both controllers answer to waterpump.local, so with both online add `--upload-port` and the address that `hello` reports. The Mac app that runs the upload (Terminal, VS Code) needs Local Network access in System Settings → Privacy & Security.
+
+The first build on a Mac makes a password in `~/.config/water-pump/ota-password`, outside the repository. A controller takes updates only from a Mac with the password it was built with; to change it, delete the file and upload once over USB. The controller turns an update away while the pump runs.
+
+A build that arrives over Wi-Fi is on trial until it is back on the home network. If it is not back within five minutes, or it restarts before then, the controller returns to the build before it. With no home network set up, a minute without a restart is enough. No other update is taken during the trial. The USB console reports each step as an `{"t":"ota",…}` line.
+
+The DevKit's `partitions.csv` splits its 4 MB flash into two program slots of 1984 KB, one to run from and one to receive into; the build uses about 90% of a slot. It replaced the single-slot huge_app.csv. The switch takes one upload over USB, and the settings area stays where it was, so pairings, the home network and the fill log are kept.

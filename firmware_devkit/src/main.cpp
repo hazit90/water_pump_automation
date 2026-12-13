@@ -14,6 +14,7 @@
 #include "console.h"
 #include "direct.h"
 #include "link_test.h"
+#include "ota.h"
 #include "pump.h"
 #include "report.h"
 #include "wifi_link.h"
@@ -44,6 +45,7 @@ void setup() {
   console::begin();
   pinMode(config::kLedPin, OUTPUT);
   wifi_link::begin();
+  ota::begin();
   direct::begin();
   api::begin();
   Serial.println(report::hello());
@@ -56,6 +58,7 @@ void loop() {
   wifi_link::poll();
   api::poll();
   link_test::poll();
+  ota::poll();
   updateLed();
   delay(2);
 }

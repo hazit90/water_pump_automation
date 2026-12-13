@@ -1,0 +1,14 @@
+# Flash layout for the DevKit's 4 MB: two program slots, so a new build can be
+# written over Wi-Fi while the old one runs, and the board can go back to the
+# old one if the new one fails (see src/ota.h).
+#
+# The settings area (nvs) is where it was in huge_app.csv, the layout this
+# board used before, so Bluetooth pairings, the home network and the fill log
+# survive the change. There is no file system: the firmware does not use one.
+#
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000
+otadata,  data, ota,      0xe000,   0x2000
+app0,     app,  ota_0,    0x10000,  0x1F0000
+app1,     app,  ota_1,    0x200000, 0x1F0000
+coredump, data, coredump, 0x3F0000, 0x10000
