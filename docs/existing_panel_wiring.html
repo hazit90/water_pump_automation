@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pump panel wiring</title>
+<meta name="claude:search" content="A wiring diagram of a single-phase submersible pump control panel with an MCB, voltmeter, ammeter, a two-pole contactor worked by ON and OFF push buttons, run and start capacitors and a five-way terminal strip. The schematic is drawn in the real wire colours. The page also explains what happens when each button is pressed, lists every part with its markings, and separates what was seen in photos from what was inferred. Also called a DOL pump starter schematic or control box diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141311);--ink:light-dark(#1b1a17,#ecebe6);--mute:light-dark(#5d5a52,#a9a69c);--rule:light-dark(#e6e2d8,#2e2c28);--panel:light-dark(#efc760,#d6a73d);--red:light-dark(#c4161c,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel);color:#1b1a17}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:800;font-stretch:112%;margin:0 0 14px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;font-weight:800;font-stretch:108%;margin:0 0 18px}
+h3{font-size:18px;margin:0 0 6px}
+.lead{font-size:clamp(17px,1.8vw,20px);max-width:62ch;margin:0 0 28px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:18px 28px;border-top:3px solid #1b1a17;padding-top:16px}
+.figs b{display:block;font-size:clamp(30px,4vw,42px);line-height:1;font-weight:800;font-stretch:112%}
+.figs span{font-size:15px}
+figure{margin:0}
+.paper{background:#fff;color:#1b1a17;border:1px solid var(--rule);border-radius:10px;overflow-x:auto}
+.paper svg{display:block;width:100%;min-width:860px;height:auto;padding:12px}
+svg text{font-family:Archivo,system-ui,sans-serif;font-size:13px;fill:#1b1a17}
+svg .s{font-size:12px;fill:#55524a}
+svg .h{font-weight:700}
+.w{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.r{stroke:#d0201b}.k{stroke:#1b1a17}.g{stroke:#9b9a96}.y{stroke:#e0a800}.b{stroke:#1f5fbf}
+.c{fill:#fff;stroke:#1b1a17;stroke-width:2}
+.p{fill:none;stroke:#1b1a17;stroke-width:3}
+.d{stroke-dasharray:7 6}
+figcaption{margin-top:14px;max-width:75ch}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;padding:0;margin:10px 0 0;font-size:14px;color:var(--mute)}
+.key i{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.key .dash{background:repeating-linear-gradient(90deg,var(--ink) 0 6px,transparent 6px 11px)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:22px;margin:0 0 30px;padding:0;list-style:none}
+.steps li{border-top:3px solid var(--ink);padding-top:12px}
+.steps p{margin:0;color:var(--mute)}
+.esp{max-width:75ch;border:1px solid var(--rule);border-radius:10px;padding:18px 20px}
+.esp h3{color:var(--red)}
+.esp p{margin:0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--rule)}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td:first-child{font-weight:700}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
+.two ul,.two ol{margin:0;padding-left:20px}
+.two li{margin-bottom:8px}
+.warn{color:var(--red);font-weight:600;max-width:75ch;margin:0 0 26px}
+.alt{border-top:1px solid var(--rule)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>Pump panel wiring</h1>
+<p class="lead">It's a latching contactor starter. ON pulls the contactor in, and adds the 120&nbsp;µF start capacitor only while you hold the button. The contactor then holds itself in until OFF breaks its coil circuit.</p>
+<div class="figs">
+<div><b>C10</b><span>MCB: 10 A, switches the phase only</span></div>
+<div><b>2-pole</b><span>contactor: one pole runs the pump, one latches</span></div>
+<div><b>55 µF</b><span>run capacitors, 30 + 25 µF in parallel</span></div>
+<div><b>120 µF</b><span>start capacitor, in only while ON is held</span></div>
+</div>
+</div>
+</header>
+
+<section class="band">
+<div class="wrap">
+<figure>
+<div class="paper">
+<svg viewBox="0 0 1270 720" role="img" aria-label="Schematic of the pump panel. Phase runs through the MCB and ammeter to contactor pole 1 and on to the pump's main winding. Run capacitors link the main and start windings. The ON button's first contact feeds the contactor coil through the OFF button, and its second contact adds the start capacitor. Contactor pole 2 then holds the coil in.">
+<text x="20" y="44" class="h">Supply in</text>
+<text x="22" y="72" class="s">L</text>
+<text x="22" y="652" class="s">N</text>
+<path class="w r" d="M20 80H83"/>
+<path class="w k" d="M20 660H83"/>
+
+<path class="w r" d="M97 80H140M210 80H310M350 80H466M534 80H1003"/>
+<path class="w k" d="M97 660H1003"/>
+<rect class="c" x="83" y="73" width="14" height="14"/>
+<rect class="c" x="83" y="653" width="14" height="14"/>
+<text x="90" y="108" class="s" text-anchor="middle">TB1</text>
+<text x="90" y="690" class="s" text-anchor="middle">TB2</text>
+
+<rect class="c" x="140" y="62" width="70" height="36" rx="4"/>
+<text x="175" y="85" text-anchor="middle" class="h">MCB</text>
+<text x="175" y="118" text-anchor="middle" class="s">C10 · 10 A</text>
+
+<circle class="c" cx="330" cy="80" r="20"/>
+<text x="330" y="85" text-anchor="middle" class="h">A</text>
+<text x="330" y="48" text-anchor="middle" class="s">Ammeter 0–30 A</text>
+
+<path class="w r" d="M260 80V348"/>
+<circle class="c" cx="260" cy="370" r="22"/>
+<text x="260" y="375" text-anchor="middle" class="h">V</text>
+<path class="w k" d="M260 392V660"/>
+<text x="292" y="366">Voltmeter</text>
+<text x="292" y="383" class="s">0–300 V</text>
+
+<circle class="c" cx="470" cy="80" r="4"/><circle class="c" cx="530" cy="80" r="4"/>
+<path class="c" d="M474 80L522 64"/>
+<text x="500" y="50" text-anchor="middle" class="h">K pole 1</text>
+<text x="462" y="100" text-anchor="end" class="s">1</text>
+<text x="530" y="102" text-anchor="middle" class="s">2</text>
+
+<path class="w g" d="M470 84V146"/>
+<circle class="c" cx="470" cy="150" r="4"/><circle class="c" cx="530" cy="150" r="4"/>
+<path class="c" d="M474 150L522 134"/>
+<text x="478" y="118" class="s">jumper</text>
+<text x="462" y="166" text-anchor="end" class="s">3</text>
+<text x="530" y="172" text-anchor="middle" class="s">4</text>
+<text x="500" y="196" text-anchor="middle" class="h">K pole 2 · hold-in</text>
+<path class="w g" d="M534 150H580V300"/>
+
+<path class="w r d" d="M420 80V240"/>
+<path class="w r" d="M420 240V500"/>
+<text x="410" y="182" text-anchor="end" class="s">control feed</text>
+<text x="410" y="198" text-anchor="end" class="s">(tap point hidden)</text>
+
+<path class="w r" d="M420 300H466"/>
+<circle class="c" cx="470" cy="300" r="4"/><circle class="c" cx="530" cy="300" r="4"/>
+<path class="c" d="M474 300L522 284"/>
+<text x="506" y="322" class="s">contact 1</text>
+<path class="w g" d="M534 300H616"/>
+<circle class="c" cx="620" cy="300" r="4"/><circle class="c" cx="680" cy="300" r="4"/>
+<path class="c" d="M680 296V282M624 300L688 284"/>
+<text x="620" y="322" text-anchor="middle" class="s">2</text>
+<text x="680" y="322" text-anchor="middle" class="s">1</text>
+<path class="w r" d="M684 300H710"/>
+<rect class="c" x="710" y="286" width="60" height="28"/>
+<text x="740" y="305" text-anchor="middle">K coil</text>
+<text x="740" y="276" text-anchor="middle" class="s">contactor coil</text>
+<path class="w b" d="M770 300H790V660"/>
+
+<path class="c d" d="M498 392V262"/><path class="c" d="M486 268V262H510V268" fill="none"/>
+<text x="498" y="250" text-anchor="middle" class="h">ON (green)</text>
+<path class="c d" d="M652 293V262"/><path class="c" d="M640 268V262H664V268" fill="none"/>
+<text x="652" y="250" text-anchor="middle" class="h">OFF (red)</text>
+
+<path class="w r" d="M420 400H466"/>
+<circle class="c" cx="470" cy="400" r="4"/><circle class="c" cx="530" cy="400" r="4"/>
+<path class="c" d="M474 400L522 384"/>
+<text x="506" y="422" class="s">contact 2</text>
+<path class="w g" d="M534 400H660M670 400H782A8 8 0 0 1 798 400H840"/>
+<path class="p" d="M660 384V416M670 384V416"/>
+<text x="665" y="358" text-anchor="middle" class="h">start capacitor</text>
+<text x="665" y="374" text-anchor="middle" class="s">120 µF</text>
+
+<path class="w k" d="M420 500H506M534 500H600V660"/>
+<circle class="c" cx="520" cy="500" r="14"/>
+<path class="c" d="M510 490L530 510M530 490L510 510"/>
+<text x="520" y="532" text-anchor="middle" class="s">red lamp</text>
+
+<path class="w r" d="M840 80V231M900 80V291M965 80V212"/>
+<path class="p" d="M824 231H856M824 241H856M884 291H916M884 301H916"/>
+<rect class="c" x="959" y="212" width="12" height="40"/>
+<path class="w y" d="M840 241V400M900 301V400M965 252V400M840 400H1003"/>
+<text x="860" y="240" class="s">25 µF</text>
+<text x="922" y="300" class="s">30 µF</text>
+<text x="977" y="237" class="s">R</text>
+<text x="902" y="62" text-anchor="middle" class="s">run capacitors + resistor</text>
+
+<rect class="c" x="1003" y="73" width="14" height="14"/>
+<rect class="c" x="1003" y="393" width="14" height="14"/>
+<rect class="c" x="1003" y="653" width="14" height="14"/>
+<text x="1010" y="108" text-anchor="middle" class="s">TB3</text>
+<text x="1010" y="428" text-anchor="middle" class="s">TB4</text>
+<text x="1010" y="646" text-anchor="middle" class="s">TB5</text>
+
+<path class="w r" d="M1017 80H1160V354"/>
+<path class="w y" d="M1017 400H1114"/>
+<path class="w b" d="M1017 660H1160V446"/>
+<text x="1088" y="62" text-anchor="middle" class="s">pump cable</text>
+<circle class="c" cx="1160" cy="400" r="46"/>
+<text x="1160" y="406" text-anchor="middle" style="font-size:24px;font-weight:700">M</text>
+<text x="1160" y="425" text-anchor="middle" class="s">1~</text>
+<text x="1172" y="342" class="s">main</text>
+<text x="1108" y="390" text-anchor="end" class="s">start</text>
+<text x="1172" y="470" class="s">common</text>
+<text x="1172" y="540" class="h">submersible</text>
+<text x="1172" y="556" class="h">pump motor</text>
+
+<g fill="#d0201b"><circle cx="260" cy="80" r="4.5"/><circle cx="420" cy="80" r="4.5"/><circle cx="420" cy="300" r="4.5"/><circle cx="420" cy="400" r="4.5"/><circle cx="840" cy="80" r="4.5"/><circle cx="900" cy="80" r="4.5"/><circle cx="965" cy="80" r="4.5"/></g>
+<g fill="#1b1a17"><circle cx="260" cy="660" r="4.5"/><circle cx="600" cy="660" r="4.5"/><circle cx="420" cy="500" r="4.5"/></g>
+<circle cx="580" cy="300" r="4.5" fill="#9b9a96"/>
+<circle cx="790" cy="660" r="4.5" fill="#1f5fbf"/>
+<g fill="#e0a800"><circle cx="840" cy="400" r="4.5"/><circle cx="900" cy="400" r="4.5"/><circle cx="965" cy="400" r="4.5"/></g>
+</svg>
+</div>
+<figcaption>How your panel is wired. The top line is the power path to the pump, and underneath is the control circuit on the door. <b>K</b> is the contactor: its coil (centre) closes poles 1 and 2 (top) together. TB1–TB5 are the five ways of the terminal strip in the box.</figcaption>
+<ul class="key">
+<li><i style="background:#d0201b"></i>red</li>
+<li><i style="background:#1b1a17;outline:1px solid #888"></i>black</li>
+<li><i style="background:#9b9a96"></i>grey / white</li>
+<li><i style="background:#e0a800"></i>yellow</li>
+<li><i style="background:#1f5fbf"></i>blue</li>
+<li><i class="dash"></i>inferred, hidden in the photos</li>
+<li>The hop on the grey wire is a crossing, not a joint</li>
+</ul>
+</figure>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>What the buttons do</h2>
+<ol class="steps">
+<li><h3>MCB on</h3><p>The voltmeter shows the supply, about 230 V. The red lamp sits straight across phase and neutral, so it should light now. The pump stays off.</p></li>
+<li><h3>Press ON</h3><p>Contact 1 feeds the coil through the closed OFF button, and K pulls in. Pole 1 sends phase to the main winding, and the run capacitors feed the start winding. Contact 2 adds the start capacitor alongside them for a hard kick.</p></li>
+<li><h3>Let go of ON</h3><p>Pole 2 now feeds the coil, which is the latch, so K stays in. Contact 2 opens and drops the start capacitor out. The ammeter shows the running current.</p></li>
+<li><h3>Press OFF, or power cut</h3><p>The coil circuit breaks, K drops out and both poles open. The pump stays off until someone presses ON again. A power cut also unlatches it, so the pump won't restart on its own when power returns.</p></li>
+</ol>
+<div class="esp">
+<h3>What this means for the ESP32</h3>
+<p>A relay across ON contact 1 alone would start the contactor without the start capacitor. Doing the job of ON means closing both contacts for about as long as you'd hold the button. Contact 2 carries the start capacitor's current, several amps for those seconds, so it is not a signal-level connection. Stopping means opening the coil circuit, which is the job the OFF button does.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Every part, as marked</h2>
+<table class="stack">
+<thead><tr><th>Part</th><th>Marking</th><th>Where</th><th>Job</th></tr></thead>
+<tbody>
+<tr><td>MCB</td><td>Legrand DX C10, 10 kA</td><td>Door, top centre</td><td>Protects the panel; breaks the phase only</td></tr>
+<tr><td>Voltmeter</td><td>0–300 V AC, class 2.5</td><td>Door, top left</td><td>Supply voltage after the MCB</td></tr>
+<tr><td>Ammeter</td><td>0–30 A AC, class 2.5</td><td>Door, bottom left</td><td>In series with the phase: pump current</td></tr>
+<tr><td>Contactor K</td><td>TC AC2 D202, 2-pole (1→2, 3→4)</td><td>Box, right</td><td>Pole 1 switches the pump; pole 2 is the latch</td></tr>
+<tr><td>ON button</td><td>Green, two MICRO NO blocks, AC15 415 V 4 A</td><td>Door, centre</td><td>Contact 1 energises the coil; contact 2 adds the start capacitor</td></tr>
+<tr><td>OFF button</td><td>Red, JIGO ZB2-BE102 NC block (1–2)</td><td>Door, right</td><td>Breaks the coil circuit</td></tr>
+<tr><td>Red lamp</td><td>Stronger ST16-16DS, 220 V AC</td><td>Door, left</td><td>Across the supply: lit whenever the MCB is on</td></tr>
+<tr><td>Run capacitors</td><td>Syscap 30 µF and 25 µF, 440 V AC</td><td>Box, top left</td><td>In parallel, always between the main and start windings</td></tr>
+<tr><td>Start capacitor</td><td>Keltron 120 µF 230 V, motor start, for submersible pumps</td><td>Box, bottom left</td><td>Extra starting torque while ON is held</td></tr>
+<tr><td>Resistor</td><td>Value not legible</td><td>Box, across TB3–TB4</td><td>Most likely drains the capacitors after switch-off</td></tr>
+<tr><td>Terminal strip</td><td>5-way, TB1–TB5</td><td>Box, bottom right</td><td>1 phase in, 2 neutral in, 3 main, 4 start, 5 common</td></tr>
+<tr><td>Pump cable</td><td>3-core flat, 2.5 mm², red / yellow / blue</td><td>Box, right edge</td><td>Down the borehole to the motor</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>How sure each connection is</h2>
+<p class="warn">Before opening the box again, switch off at the house board. The MCB only breaks the phase after it: TB1 and the MCB's input stay live, and the capacitors can hold a charge for a while.</p>
+<div class="two">
+<div>
+<h3>Seen in the photos</h3>
+<ul>
+<li>A grey link from contactor terminal 1 to terminal 3, and red from terminal 2 to TB3.</li>
+<li>A white wire from terminal 4 to the door, landing on the ON contact shared with OFF terminal 2.</li>
+<li>OFF terminal 1 has a red wire back to the box.</li>
+<li>The two ON contacts are linked on one side, which carries a red feed and one lamp lead.</li>
+<li>The 30 and 25 µF capacitors are in parallel. The start capacitor runs from their yellow side to the door.</li>
+<li>The resistor sits across TB3 and TB4, and blue runs from TB5 to the contactor's top-left corner.</li>
+</ul>
+</div>
+<div>
+<h3>Inferred, worth confirming</h3>
+<ul>
+<li>The coil terminals are hidden. I've assumed the red from OFF goes to one and the blue from TB5 to the other.</li>
+<li>Where the red control feed is tapped. It's on the phase after the MCB, probably at contactor terminal 1.</li>
+<li>The second ON contact's marking was hidden. It must be normally open to work this way.</li>
+<li>Which incoming wire is phase. TB2 carries the black neutral wires, so TB1 should be phase.</li>
+<li>Motor leads: TB3 main, TB4 start, TB5 common, read from how the capacitors connect. The core colours under the strip weren't visible.</li>
+</ul>
+</div>
+</div>
+<div class="two" style="margin-top:30px">
+<div>
+<h3>Three checks you can do without opening it</h3>
+<ol>
+<li>With the MCB on and the pump off, is the red lamp lit? If it only lights while the pump runs, the ON/OFF wiring is the other way round and the control part needs redrawing.</li>
+<li>Do you usually hold ON for a second or two? That's the start capacitor doing its job.</li>
+<li>Find the pump's rating on its invoice, manual or cable tag. The C10 breaker means it runs under 10 A, but the exact figure is still unknown.</li>
+</ol>
+</div>
+</div>
+</div>
+</section>
+
+</body>
+</html>

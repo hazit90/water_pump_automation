@@ -1,0 +1,67 @@
+# Water Pump 7
+
+Use one controller per pump. The iPhone and Mac use Bluetooth. The iPhone can also join the controller’s own Wi-Fi without a router. Leave the relay outputs unloaded for these tests.
+
+## First phone
+
+1. Keep the controller in your possession during first setup. With no registered phones it keeps enrollment open whenever the pump is idle. The LED flashes twice each second. The board's access point stays off until the first phone is enrolled.
+2. Open Water Pump with Bluetooth and Wi-Fi enabled. Select pump-s3 for the XIAO or pump-devkit for the DevKit if asked. Approve system permissions or Pair if prompted.
+3. Hold the phone beside the antenna. Wait for **Bluetooth · Wi-Fi ready**. No BOOT press, PIN, QR code or manual Wi-Fi setup is required. The app remembers one active controller.
+4. To test fallback while idle, disable Bluetooth in iPhone Settings, return to Water Pump and tap **Join** and **Allow** if prompted. Look for **Pump Wi-Fi**, **Ready** and the same history. Wireless debugging may disconnect. Turn Bluetooth back on afterwards. The app keeps a working connection until it drops.
+
+## Adding another device
+
+Once the controller has a registered phone it advertises at full power all the time and alternates two states while idle:
+
+| State | Duration | New registrations |
+|---|---:|---|
+| Discovery | 10 seconds | No |
+| Pairing window | 5 seconds | Yes, near the controller |
+
+Hold the new phone beside the controller and open the app. It waits for the next window automatically; there is no BOOT press. When a new phone starts enrolling, the window is held open for up to 15 seconds. A registered phone that connects meanwhile takes priority and closes the window.
+
+The cycle pauses while a fill is running and while a registered phone is connected. After the pump stops it waits 30 seconds (manual stop) or 60 seconds (safety stop). After a registered phone disconnects it waits 15 seconds, and after power returns it waits 30 seconds. A failed or abandoned attempt cools down for 10 seconds before the cycle resumes. If a new phone walks away midway, the hold expires and normal operation resumes.
+
+The access point stays available to previously enrolled devices. The registry holds eight devices; unpairing a phone frees its place. At the limit new pairing stops until a phone is unpaired.
+
+## Disconnecting and unpairing
+
+The menu at the top right of the app offers two choices:
+
+- **Disconnect** closes the Bluetooth or Wi-Fi connection and stops asking the controller for status until you tap **Connect**. The pump keeps running under its own safety limit. Disconnecting leaves the controller free to serve another registered phone or open a pairing window.
+- **Unpair this phone** asks the controller to remove this phone's key, then removes the key from this phone's Keychain. The controller no longer accepts this phone; pair it again like a new phone, held close. When the last phone unpairs, the controller also replaces its access point password and closes the access point.
+
+A phone can only remove its own key, and only by proving it holds that key. A phone that cannot be reached is still forgotten by the app; the controller keeps the old entry, occupying one of its eight places, until the controller's stored settings are erased.
+
+## Access and limits
+
+The controller advertises Bluetooth at +9 dBm all the time, so a registered phone never has to wait for a pairing cycle. When an unregistered phone asks to enroll, the controller drops to −12 dBm for a two-second proximity check, then restores full power. It requires three signal samples at or above −60 dBm, spaced at least 200 ms apart. These are initial values for testing. Actual distance varies by antenna, orientation and surroundings. Signal strength cannot establish who is holding a phone. A nearby person could claim an unowned unit or race an authorized phone during enrollment.
+
+A new encrypted Bluetooth session must prove possession of an enrolled key before accessing status, history, controls or the Wi-Fi key. The phone stores a separate key per controller in Keychain. Pump/7 creates a new access point password independent of pump/5. The iPhone requests temporary association and signs each direct HTTP request with a fresh controller challenge. The Wi-Fi transport relies on the network for confidentiality. The old browser controls and home LAN API are disabled. Android enrollment and automatic joining are pending.
+
+Priority, highest first: safety cutoff and relay control, Stop, registered-user reconnection, registered-user interaction, new-user enrollment, idle pairing cycle.
+
+## Diagnostics
+
+From the project root, close the serial monitor and inspect the pairing cycle without exporting any keys.
+
+```sh
+python3 tools/pairing.py --port /dev/cu.usbmodem2101
+python3 tools/pairing.py --port /dev/cu.usbserial-0001
+```
+
+The reply reports the cycle state, whether enrollment is open, and roughly how many seconds remain until the next window. While a serial monitor is open the controller also prints a `{"t":"ble",…}` line for each Bluetooth connection, pairing result, disconnection and access request, with the signal strength of each closeness sample and never a key.
+
+Erasing a controller's stored settings also erases its Bluetooth pairings. Each iPhone or Mac that used it must then forget the pump in its Bluetooth settings before it can connect again; the app says so when it meets this. The USB console is trusted. Protect physical access. Keep the Mac test app closed during iPhone pairing. To test an additional device, use the following command from water_pump_app/.
+
+```sh
+flutter run -d macos --dart-define=BLE_ONLY=true --dart-define=PUMP_BLE_NAME=pump-s3
+```
+
+Build the iPhone app with `flutter build ios --release` using a signing team with Hotspot Configuration enabled.
+
+## Firmware
+
+Each controller's name is `kName` in its `src/config.h`: `pump-s3` for the XIAO and `pump-devkit` for the DevKit. It is the Bluetooth name and the name of the controller's own Wi-Fi network. The app remembers the name of the pump it belongs to, so after renaming a controller unpair the phone and pair it again.
+
+Open firmware/ or firmware_devkit/ directly in PlatformIO. The DevKit uses huge_app.csv to fit both radios on 4 MB flash, with a single application slot. Upload over USB. Bench-test with the motor isolated before commissioning. No phone or wireless link replaces a local means to stop the motor.
