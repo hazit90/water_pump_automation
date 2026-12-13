@@ -43,7 +43,10 @@ void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
 }
 
 bool waiting = false;
+bool joinDue = false;     // set by begin(); the first poll() starts the join
+bool retrySoon = true;    // the next failure is retried at once, not after a wait
 void startJoin() {
+  joinDue = false;
   waiting = false;
   evGotIp = false;
   evLost = false;
@@ -77,6 +80,7 @@ void handleOnline() {
                 WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(),
                 static_cast<int>(WiFi.channel()), WiFi.BSSIDstr().c_str(),
                 static_cast<int>(WiFi.RSSI()), static_cast<unsigned>(millis() - joinStartedMs));
+  retrySoon = true;
 }
 
 uint32_t lostAt;
@@ -85,6 +89,17 @@ void handleLost(uint8_t reason) {
   WiFi.disconnect();  // stop any attempt in flight so the scan can run
   if (!link_test::active()) {
     current = State::Joining;
+    if (retrySoon && !WiFi.softAPgetStationNum()) {
+      // After the board restarts without leaving the network (a power cut,
+      // a crash) the access point still holds its old session, turns the
+      // first attempt away (reason 202) and drops that session as it does.
+      // The next attempt goes through, so it should not wait. The pause lets
+      // the echo of the disconnect above arrive before the join starts.
+      retrySoon = false;
+      delay(100);
+      startJoin();
+      return;
+    }
     waiting = true;
     lostAt = millis();
     return;
@@ -116,13 +131,25 @@ void begin() {
   // Lets the app find the board by name instead of by address.
   if (MDNS.begin(config::kHostname)) MDNS.addService("waterpump", "tcp", 80);
 
-  if (savedSsid.length()) startJoin();
+  // The join starts at the first poll(), not here. Later in setup() the board
+  // starts its own network, which switches the radio's mode, and that ends a
+  // join already under way without a word: nothing more happens until the
+  // timeout. By the first poll() setup() is over.
+  if (savedSsid.length()) {
+    current = State::Joining;
+    joinDue = true;
+  }
 }
 
 void poll() {
   if (current == State::Idle) {
     evGotIp = false;
     evLost = false;
+    return;
+  }
+  if (joinDue) {
+    joinDue = false;
+    if (current == State::Joining) startJoin();
     return;
   }
   if (waiting) {
